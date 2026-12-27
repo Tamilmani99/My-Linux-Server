@@ -10,6 +10,7 @@ from app.auth import verify_password
 from app.auth import hash_password
 from app.files import router as files_router
 from app.media import router as media_router
+from app.notes import router as notes_router
 
 PROJECT_ROOT = Path(__file__).resolve().parents[2]
 load_dotenv(PROJECT_ROOT / ".env")
@@ -19,6 +20,7 @@ app = FastAPI(title="My Linux Server")
 
 app.include_router(files_router)
 app.include_router(media_router)
+app.include_router(notes_router)
 
 app.add_middleware(
     SessionMiddleware,

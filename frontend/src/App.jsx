@@ -35,6 +35,28 @@ function App() {
   const [uploadProgress, setUploadProgress] = useState(0)
   const fileInputRef = useRef(null)
 
+  const [activeSection, setActiveSection] = useState('files')
+
+const [photos, setPhotos] = useState([])
+const [videos, setVideos] = useState([])
+
+const [mediaLoading, setMediaLoading] = useState(false)
+const [mediaError, setMediaError] = useState('')
+const [mediaSuccess, setMediaSuccess] = useState('')
+const [mediaUploading, setMediaUploading] = useState(false)
+
+const photoInputRef = useRef(null)
+const videoInputRef = useRef(null)
+const [notes, setNotes] = useState([])
+const [notesLoading, setNotesLoading] = useState(false)
+const [notesSaving, setNotesSaving] = useState(false)
+const [notesError, setNotesError] = useState('')
+const [notesSuccess, setNotesSuccess] = useState('')
+const [editingNoteId, setEditingNoteId] = useState(null)
+const [noteTitle, setNoteTitle] = useState('')
+const [noteContent, setNoteContent] = useState('')
+const [noteEditorOpen, setNoteEditorOpen] = useState(false)
+
   async function loadServer() {
     const response = await fetch('/api/server', {
       credentials: 'include',
@@ -77,6 +99,213 @@ function App() {
     setFilesOpen(true)
     await loadFiles()
   }
+
+  async function loadPhotos() {
+  setMediaLoading(true)
+  setMediaError('')
+
+  try {
+    const response = await fetch('/api/photos', {
+      credentials: 'include',
+    })
+
+    if (!response.ok) {
+      throw new Error('Unable to load your photos.')
+    }
+
+    const data = await response.json()
+    setPhotos(data.photos)
+  } catch (err) {
+    setMediaError(err.message || 'Unable to load photos.')
+  } finally {
+    setMediaLoading(false)
+  }
+}
+
+async function loadVideos() {
+  setMediaLoading(true)
+  setMediaError('')
+
+  try {
+    const response = await fetch('/api/videos', {
+      credentials: 'include',
+    })
+
+    if (!response.ok) {
+      throw new Error('Unable to load your videos.')
+    }
+
+    const data = await response.json()
+    setVideos(data.videos)
+  } catch (err) {
+    setMediaError(err.message || 'Unable to load videos.')
+  } finally {
+    setMediaLoading(false)
+  }
+}
+
+async function openMedia(section) {
+  setActiveSection(section)
+  setFilesOpen(false)
+  setMediaError('')
+  setMediaSuccess('')
+
+  if (section === 'photos') {
+    await loadPhotos()
+  }
+
+  if (section === 'videos') {
+    await loadVideos()
+  }
+}
+
+async function loadNotes() {
+  setNotesLoading(true)
+  setNotesError('')
+
+  try {
+    const response = await fetch('/api/notes', {
+      credentials: 'include',
+    })
+
+    if (!response.ok) {
+      throw new Error('Unable to load your notes.')
+    }
+
+    const data = await response.json()
+    setNotes(data.notes)
+  } catch (err) {
+    setNotesError(err.message || 'Unable to load notes.')
+  } finally {
+    setNotesLoading(false)
+  }
+}
+
+async function openNotes() {
+  setActiveSection('notes')
+  setFilesOpen(false)
+  setNotesError('')
+  setNotesSuccess('')
+  setNoteEditorOpen(false)
+  setEditingNoteId(null)
+
+  await loadNotes()
+}
+
+function openNewNote() {
+  setEditingNoteId(null)
+  setNoteTitle('')
+  setNoteContent('')
+  setNotesError('')
+  setNotesSuccess('')
+  setNoteEditorOpen(true)
+}
+
+async function openExistingNote(noteId) {
+  setNotesError('')
+  setNotesSuccess('')
+
+  try {
+    const response = await fetch(`/api/notes/${noteId}`, {
+      credentials: 'include',
+    })
+
+    if (!response.ok) {
+      throw new Error('Unable to open this note.')
+    }
+
+    const note = await response.json()
+
+    setEditingNoteId(note.id)
+    setNoteTitle(note.title)
+    setNoteContent(note.content)
+    setNoteEditorOpen(true)
+  } catch (err) {
+    setNotesError(err.message || 'Unable to open note.')
+  }
+}
+
+async function handleSaveNote() {
+  const title = noteTitle.trim()
+
+  if (!title) {
+    setNotesError('Please enter a note title.')
+    return
+  }
+
+  setNotesSaving(true)
+  setNotesError('')
+  setNotesSuccess('')
+
+  try {
+    const isEditing = Boolean(editingNoteId)
+
+    const response = await fetch(
+      isEditing ? `/api/notes/${editingNoteId}` : '/api/notes',
+      {
+        method: isEditing ? 'PUT' : 'POST',
+        credentials: 'include',
+        headers: {
+          'Content-Type': 'application/json',
+        },
+        body: JSON.stringify({
+          title,
+          content: noteContent,
+        }),
+      }
+    )
+
+    const data = await response.json()
+
+    if (!response.ok) {
+      throw new Error(data.detail || 'Unable to save your note.')
+    }
+
+    setNotesSuccess(isEditing ? 'Note updated successfully.' : 'Note created successfully.')
+    setNoteEditorOpen(false)
+    setEditingNoteId(null)
+    setNoteTitle('')
+    setNoteContent('')
+
+    await loadNotes()
+  } catch (err) {
+    setNotesError(err.message || 'Unable to save note.')
+  } finally {
+    setNotesSaving(false)
+  }
+}
+
+async function handleDeleteNote(noteId) {
+  if (!window.confirm('Are you sure you want to delete this note?')) {
+    return
+  }
+
+  setNotesError('')
+  setNotesSuccess('')
+
+  try {
+    const response = await fetch(`/api/notes/${noteId}`, {
+      method: 'DELETE',
+      credentials: 'include',
+    })
+
+    const data = await response.json()
+
+    if (!response.ok) {
+      throw new Error(data.detail || 'Unable to delete note.')
+    }
+
+    if (editingNoteId === noteId) {
+      setNoteEditorOpen(false)
+      setEditingNoteId(null)
+    }
+
+    setNotesSuccess('Note deleted successfully.')
+    await loadNotes()
+  } catch (err) {
+    setNotesError(err.message || 'Unable to delete note.')
+  }
+}
 
   function handleUpload(event) {
     const selectedFile = event.target.files?.[0]
@@ -172,6 +401,103 @@ function App() {
       await loadFiles()
     } catch (err) {
       setFileError(err.message || 'Unable to delete this file.')
+    }
+  }
+
+
+  function handleMediaUpload(event, section) {
+    const selectedFile = event.target.files?.[0]
+
+    if (!selectedFile) return
+
+    setMediaError('')
+    setMediaSuccess('')
+
+    if (selectedFile.size > 1024 * 1024 * 1024) {
+      setMediaError('This file exceeds the 1 GB individual upload limit.')
+      event.target.value = ''
+      return
+    }
+
+    const formData = new FormData()
+    formData.append('file', selectedFile)
+
+    const xhr = new XMLHttpRequest()
+
+    setMediaUploading(true)
+
+    xhr.open('POST', `/api/${section}/upload`)
+    xhr.withCredentials = true
+
+    xhr.onload = async () => {
+      let responseData = {}
+
+      try {
+        responseData = JSON.parse(xhr.responseText)
+      } catch {
+        responseData = {}
+      }
+
+      if (xhr.status >= 200 && xhr.status < 300) {
+        setMediaSuccess(`${responseData.filename} uploaded successfully.`)
+
+        if (section === 'photos') {
+          await loadPhotos()
+        } else {
+          await loadVideos()
+        }
+      } else {
+        setMediaError(responseData.detail || 'Upload failed.')
+      }
+
+      setMediaUploading(false)
+      event.target.value = ''
+    }
+
+    xhr.onerror = () => {
+      setMediaError('Upload failed. Check your connection and try again.')
+      setMediaUploading(false)
+      event.target.value = ''
+    }
+
+    xhr.send(formData)
+  }
+
+
+  async function handleMediaDelete(filename, section) {
+    const confirmed = window.confirm(
+      `Are you sure you want to delete "${filename}"?`
+    )
+
+    if (!confirmed) return
+
+    setMediaError('')
+    setMediaSuccess('')
+
+    try {
+      const response = await fetch(
+        `/api/${section}/${encodeURIComponent(filename)}`,
+        {
+          method: 'DELETE',
+          credentials: 'include',
+        }
+      )
+
+      const data = await response.json()
+
+      if (!response.ok) {
+        throw new Error(data.detail || `Unable to delete this ${section.slice(0, -1)}.`)
+      }
+
+      setMediaSuccess(`${filename} deleted successfully.`)
+
+      if (section === 'photos') {
+        await loadPhotos()
+      } else {
+        await loadVideos()
+      }
+    } catch (err) {
+      setMediaError(err.message || 'Unable to delete this media file.')
     }
   }
 
@@ -406,18 +732,29 @@ function App() {
 
               return (
 <article
-  className={`content-card ${section.name === 'Files' ? 'clickable-card' : ''}`}
+  className={`content-card ${
+  ['Files', 'Photos', 'Videos', 'Notes'].includes(section.name)
+    ? 'clickable-card'
+    : ''
+}`}
   key={section.name}
-  onClick={section.name === 'Files' ? openFiles : undefined}
-  role={section.name === 'Files' ? 'button' : undefined}
-  tabIndex={section.name === 'Files' ? 0 : undefined}
+  onClick={() => {
+  if (section.name === 'Files') openFiles()
+  if (section.name === 'Photos') openMedia('photos')
+  if (section.name === 'Videos') openMedia('videos')
+  if (section.name === 'Notes') openNotes()
+}}
+  role={['Files', 'Photos', 'Videos', 'Notes'].includes(section.name) ? 'button' : undefined}
+  tabIndex={['Files', 'Photos', 'Videos', 'Notes'].includes(section.name) ? 0 : undefined}
   onKeyDown={(event) => {
     if (
-      section.name === 'Files' &&
+      ['Files', 'Photos', 'Videos', 'Notes'].includes(section.name) &&
       (event.key === 'Enter' || event.key === ' ')
     ) {
       event.preventDefault()
-      openFiles()
+      if (section.name === 'Files') openFiles()
+      if (section.name === 'Photos') openMedia('photos')
+      if (section.name === 'Videos') openMedia('videos')
     }
   }}
 >
@@ -598,6 +935,388 @@ function App() {
             )}
           </section>
         )}
+                {activeSection === 'photos' && (
+          <section className="files-panel media-panel" id="photos-panel">
+            <div className="files-panel-heading">
+              <div>
+                <p className="eyebrow">YOUR COLLECTION</p>
+                <h2>Photos</h2>
+                <p className="files-description">
+                  Browse and manage your saved photos.
+                </p>
+              </div>
+
+              <button
+                className="refresh-files-button"
+                onClick={loadPhotos}
+                disabled={mediaLoading || mediaUploading}
+                aria-label="Refresh photos"
+              >
+                <RefreshCw size={17} />
+              </button>
+            </div>
+
+            <div className="files-toolbar">
+              <div>
+                <h3>Your photos</h3>
+                <p>
+                  {photos.length} {photos.length === 1 ? 'photo' : 'photos'} stored
+                </p>
+              </div>
+
+              <div>
+                <input
+                  ref={photoInputRef}
+                  type="file"
+                  className="file-input-hidden"
+                  accept=".jpg,.jpeg,.png,.gif,.webp"
+                  onChange={(event) => handleMediaUpload(event, 'photos')}
+                  disabled={mediaUploading}
+                />
+
+                <button
+                  className="upload-file-button"
+                  onClick={() => photoInputRef.current?.click()}
+                  disabled={mediaUploading}
+                >
+                  <Upload size={17} />
+                  {mediaUploading ? 'Uploading...' : 'Upload photo'}
+                </button>
+              </div>
+            </div>
+
+            {mediaError && (
+              <p className="files-message files-error" role="alert">
+                {mediaError}
+              </p>
+            )}
+
+            {mediaSuccess && (
+              <p className="files-message files-success" role="status">
+                {mediaSuccess}
+              </p>
+            )}
+
+            {mediaLoading ? (
+              <p className="files-empty-message">Loading your photos...</p>
+            ) : photos.length === 0 ? (
+              <div className="files-empty-state">
+                <Image size={27} />
+                <h3>No photos yet</h3>
+                <p>Upload your first photo to your personal server.</p>
+              </div>
+            ) : (
+              <div className="media-grid">
+                {photos.map((photo) => (
+                  <div className="media-card" key={photo.filename}>
+                    <a
+                      className="media-preview"
+                      href={`/api/photos/${encodeURIComponent(photo.filename)}`}
+                      target="_blank"
+                      rel="noreferrer"
+                      title={`View ${photo.filename}`}
+                    >
+                      <img
+                        src={`/api/photos/${encodeURIComponent(photo.filename)}`}
+                        alt={photo.filename}
+                        loading="lazy"
+                      />
+                    </a>
+
+                    <div className="media-card-details">
+                      <div className="file-row-details">
+                        <strong title={photo.filename}>
+                          {photo.filename}
+                        </strong>
+                        <span>
+                          {(photo.size_bytes / (1024 * 1024)).toFixed(2)} MB
+                        </span>
+                      </div>
+
+                      <button
+                        className="file-action-button delete-file-button"
+                        onClick={() =>
+                          handleMediaDelete(photo.filename, 'photos')
+                        }
+                        disabled={mediaUploading}
+                        aria-label={`Delete ${photo.filename}`}
+                        title="Delete"
+                      >
+                        <Trash2 size={17} />
+                      </button>
+                    </div>
+                  </div>
+                ))}
+              </div>
+            )}
+          </section>
+        )}
+
+
+        {activeSection === 'videos' && (
+          <section className="files-panel media-panel" id="videos-panel">
+            <div className="files-panel-heading">
+              <div>
+                <p className="eyebrow">YOUR COLLECTION</p>
+                <h2>Videos</h2>
+                <p className="files-description">
+                  Browse and play your saved videos.
+                </p>
+              </div>
+
+              <button
+                className="refresh-files-button"
+                onClick={loadVideos}
+                disabled={mediaLoading || mediaUploading}
+                aria-label="Refresh videos"
+              >
+                <RefreshCw size={17} />
+              </button>
+            </div>
+
+            <div className="files-toolbar">
+              <div>
+                <h3>Your videos</h3>
+                <p>
+                  {videos.length} {videos.length === 1 ? 'video' : 'videos'} stored
+                </p>
+              </div>
+
+              <div>
+                <input
+                  ref={videoInputRef}
+                  type="file"
+                  className="file-input-hidden"
+                  accept=".mp4,.webm"
+                  onChange={(event) => handleMediaUpload(event, 'videos')}
+                  disabled={mediaUploading}
+                />
+
+                <button
+                  className="upload-file-button"
+                  onClick={() => videoInputRef.current?.click()}
+                  disabled={mediaUploading}
+                >
+                  <Upload size={17} />
+                  {mediaUploading ? 'Uploading...' : 'Upload video'}
+                </button>
+              </div>
+            </div>
+
+            {mediaError && (
+              <p className="files-message files-error" role="alert">
+                {mediaError}
+              </p>
+            )}
+
+            {mediaSuccess && (
+              <p className="files-message files-success" role="status">
+                {mediaSuccess}
+              </p>
+            )}
+
+            {mediaLoading ? (
+              <p className="files-empty-message">Loading your videos...</p>
+            ) : videos.length === 0 ? (
+              <div className="files-empty-state">
+                <Video size={27} />
+                <h3>No videos yet</h3>
+                <p>Upload your first video to your personal server.</p>
+              </div>
+            ) : (
+              <div className="media-grid">
+                {videos.map((video) => (
+                  <div className="media-card" key={video.filename}>
+                    <div className="media-preview video-preview">
+                      <video
+                        controls
+                        preload="metadata"
+                        src={`/api/videos/${encodeURIComponent(video.filename)}`}
+                      >
+                        Your browser does not support video playback.
+                      </video>
+                    </div>
+
+                    <div className="media-card-details">
+                      <div className="file-row-details">
+                        <strong title={video.filename}>
+                          {video.filename}
+                        </strong>
+                        <span>
+                          {(video.size_bytes / (1024 * 1024)).toFixed(2)} MB
+                        </span>
+                      </div>
+
+                      <button
+                        className="file-action-button delete-file-button"
+                        onClick={() =>
+                          handleMediaDelete(video.filename, 'videos')
+                        }
+                        disabled={mediaUploading}
+                        aria-label={`Delete ${video.filename}`}
+                        title="Delete"
+                      >
+                        <Trash2 size={17} />
+                      </button>
+                    </div>
+                  </div>
+                ))}
+              </div>
+            )}
+          </section>
+        )}
+
+
+      {activeSection === 'notes' && (
+        <section className="files-panel notes-panel" id="notes-panel">
+          <div className="files-panel-heading">
+            <div>
+              <p className="eyebrow">YOUR COLLECTION</p>
+              <h2>Notes</h2>
+              <p className="files-description">
+                Create and manage your personal notes.
+              </p>
+            </div>
+
+            <button
+              className="refresh-files-button"
+              onClick={loadNotes}
+              disabled={notesLoading || notesSaving}
+              aria-label="Refresh notes"
+            >
+              <RefreshCw size={17} />
+            </button>
+          </div>
+
+          <div className="files-toolbar">
+            <div>
+              <h3>Your notes</h3>
+              <p>
+                {notes.length} {notes.length === 1 ? 'note' : 'notes'} stored
+              </p>
+            </div>
+
+            <button
+              className="upload-file-button"
+              onClick={openNewNote}
+              disabled={notesSaving}
+            >
+              <NotebookPen size={17} />
+              New note
+            </button>
+          </div>
+
+          {notesError && (
+            <p className="files-message files-error" role="alert">
+              {notesError}
+            </p>
+          )}
+
+          {notesSuccess && (
+            <p className="files-message files-success" role="status">
+              {notesSuccess}
+            </p>
+          )}
+
+          {noteEditorOpen && (
+            <div className="note-editor">
+              <h3>{editingNoteId ? 'Edit note' : 'Create a note'}</h3>
+
+              <label htmlFor="note-title">Title</label>
+              <input
+                id="note-title"
+                type="text"
+                maxLength={120}
+                placeholder="Enter note title"
+                value={noteTitle}
+                onChange={(event) => setNoteTitle(event.target.value)}
+                disabled={notesSaving}
+              />
+
+              <label htmlFor="note-content">Content</label>
+              <textarea
+                id="note-content"
+                placeholder="Write your note here..."
+                value={noteContent}
+                onChange={(event) => setNoteContent(event.target.value)}
+                rows={8}
+                disabled={notesSaving}
+              />
+
+              <div className="note-editor-actions">
+                <button
+                  className="upload-file-button"
+                  onClick={handleSaveNote}
+                  disabled={notesSaving}
+                >
+                  {notesSaving ? 'Saving...' : 'Save note'}
+                </button>
+
+                <button
+                  className="refresh-files-button"
+                  onClick={() => {
+                    setNoteEditorOpen(false)
+                    setEditingNoteId(null)
+                    setNoteTitle('')
+                    setNoteContent('')
+                    setNotesError('')
+                  }}
+                  disabled={notesSaving}
+                >
+                  Cancel
+                </button>
+              </div>
+            </div>
+          )}
+
+          {notesLoading ? (
+            <p className="files-empty-message">Loading your notes...</p>
+          ) : notes.length === 0 ? (
+            <div className="files-empty-state">
+              <NotebookPen size={27} />
+              <h3>No notes yet</h3>
+              <p>Create your first personal note.</p>
+            </div>
+          ) : (
+            <div className="notes-list">
+              {notes.map((note) => (
+                <article className="note-card" key={note.id}>
+                  <div className="note-card-content">
+                    <h3>{note.title}</h3>
+                    <p>
+                      Last updated:{' '}
+                      {note.updated
+                        ? new Date(note.updated).toLocaleString()
+                        : 'Unknown'}
+                    </p>
+                  </div>
+
+                  <div className="note-card-actions">
+                    <button
+                      className="file-action-button"
+                      onClick={() => openExistingNote(note.id)}
+                      aria-label={`Edit ${note.title}`}
+                      title="Open and edit"
+                    >
+                      <NotebookPen size={17} />
+                    </button>
+
+                    <button
+                      className="file-action-button delete-file-button"
+                      onClick={() => handleDeleteNote(note.id)}
+                      aria-label={`Delete ${note.title}`}
+                      title="Delete"
+                    >
+                      <Trash2 size={17} />
+                    </button>
+                  </div>
+                </article>
+              ))}
+            </div>
+          )}
+        </section>
+      )}
+
 
         <footer className="dashboard-footer">
           <span>My Linux Server</span>
