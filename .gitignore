@@ -1,3 +1,4 @@
+
 # Environment variables and secrets
 .env
 .env.*
@@ -8,6 +9,10 @@ __pycache__/
 *.py[cod]
 .venv/
 venv/
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+.coverage
 
 # Node
 node_modules/
@@ -20,3 +25,8 @@ storage/*
 # Logs and temporary files
 *.log
 *.tmp
+*.swp
+
+# Operating system files
+.DS_Store
+Thumbs.db
